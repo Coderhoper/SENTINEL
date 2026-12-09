@@ -32,12 +32,12 @@ begin
   select * into s from public.pairing_sessions where id=p_session_id for update;
   if not found then raise exception 'pairing session not found'; end if;
   if s.status <> 'pending' or s.expires_at <= now() or s.attempts >= 5 then
-    update public.pairing_sessions set status=case when expires_at<=now() then 'expired' else status end where id=p_session_id;
-    raise exception 'pairing session is unavailable';
+    if s.expires_at<=now() then update public.pairing_sessions set status='expired' where id=p_session_id; return jsonb_build_object('status','expired'); end if;
+    return jsonb_build_object('status','unavailable');
   end if;
   if s.pairing_code_hash <> p_code_hash then
     update public.pairing_sessions set attempts=attempts+1 where id=p_session_id;
-    raise exception 'pairing code rejected';
+    return jsonb_build_object('status','rejected');
   end if;
   insert into public.devices(user_id,device_name,platform,public_key,status,enrolled_at)
   values(p_user_id,s.device_name,s.platform,s.public_key,'active',now())
