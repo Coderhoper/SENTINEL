@@ -30,7 +30,7 @@ func NewClient(apiURL string)(*Client,error) {
  }
  return &Client{baseURL:apiURL,http:&http.Client{Timeout:10*time.Second}},nil
 }
-func (c *Client) Pair(ctx context.Context,deviceName,platform string,id *identity.Identity,onCode func(string))(string,error) {
+func (c *Client) Pair(ctx context.Context,deviceName,platform string,id *identity.Identity,onCode func(string, string))(string,error) {
  body:=map[string]string{"device_name":deviceName,"platform":platform,"public_key":base64.StdEncoding.EncodeToString(id.PublicKey)}
  raw,err:=json.Marshal(body); if err!=nil{return "",err}
  req,err:=http.NewRequestWithContext(ctx,http.MethodPost,c.baseURL+"/v1/pairing/sessions",bytes.NewReader(raw)); if err!=nil{return "",err}
@@ -39,7 +39,7 @@ func (c *Client) Pair(ctx context.Context,deviceName,platform string,id *identit
  var started startResponse
  if err:=decodeResponse(resp,&started);err!=nil{return "",err}
  if started.SessionID=="" || started.PairingCode=="" || started.PollSecret=="" {return "",errors.New("API returned incomplete pairing credentials")}
- if onCode!=nil {onCode(started.PairingCode)}
+ if onCode!=nil {onCode(started.PairingCode, started.SessionID)}
  ticker:=time.NewTicker(2*time.Second); defer ticker.Stop()
  for {
   if time.Now().After(started.ExpiresAt) {return "",errors.New("pairing session expired; start a new pairing session")}

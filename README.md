@@ -4,13 +4,13 @@ Personal device-security and remote-management system for Windows, Ubuntu, and A
 
 ## Current milestone: foundation
 
-This repository is a starter foundation. It does **not** yet implement remote file access, device locking, or command execution. Those capabilities will be added only after pairing, authentication, authorization, and audit controls are tested.
+This repository now includes Go API authentication and pairing foundations, a Windows/Ubuntu agent pairing client, and an Android sign-in/biometric pairing-approval flow. It does **not** yet implement a persistent command channel, remote file access, device locking, location reporting, or command execution.
 
 ## Architecture
 
 - `backend/`: Go API and command broker. The backend is the only component allowed to use server-side Supabase credentials.
 - `desktop-agent/`: Go agent for Windows and Ubuntu. The agent initiates outbound TLS connections and exposes no inbound management port.
-- `android/`: Native Android application (Kotlin + Jetpack Compose; scaffold to be created in the Android Studio step).
+- `android/`: Native Android application (Kotlin + Jetpack Compose) with Supabase sign-in, encrypted refresh-token storage, and biometric-gated pairing approval.
 - `supabase/migrations/`: version-controlled PostgreSQL schema and RLS policies.
 - `docs/`: architecture, threat model, protocol, and setup notes.
 
@@ -27,9 +27,16 @@ This repository is a starter foundation. It does **not** yet implement remote fi
 9. Every sensitive operation produces an audit event.
 10. The backend service key is server-only. Do not put it in Android, the desktop agent, or a public repository.
 
-## First milestone
+## Current implementation status
 
-Establish a local Go API health check, create a separate Sentinel Supabase project, apply the initial migration, and validate RLS. Do not connect the agent to a real filesystem until the command authorization protocol has tests.
+- Go API: Supabase access-token verification, authenticated routes, pairing endpoints, and typed signed-command creation foundation.
+- Desktop agent: OS credential-store identity and first-time pairing client; no persistent command channel yet.
+- Android: Supabase email/password sign-in, encrypted refresh-token persistence, and local biometric-gated pairing approval.
+- Supabase: foundation migration was applied to the project. The device-pairing migration still requires a final security review and deployment.
+
+The Android biometric prompt gates the approval request locally. The backend currently verifies the authenticated Supabase session and one-time pairing code; it does not yet independently verify a phone-key signature. Do not treat this as device-attested approval.
+
+Before enabling live pairing, review and apply the pairing migration, deploy the Go API with its server-only service-role key, and configure the Android public key/API URL in local Gradle properties. Do not connect the agent to a real filesystem until the command authorization protocol and persistent transport are implemented and tested.
 
 ## Local paths
 

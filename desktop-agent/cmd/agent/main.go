@@ -62,7 +62,8 @@ func main() {
 	defer stop()
 
 	fmt.Println("Starting secure device pairing. Approve this device in the Sentinel phone app.")
-	deviceID, err := client.Pair(ctx, name, platform, deviceIdentity, func(code string) {
+	deviceID, err := client.Pair(ctx, name, platform, deviceIdentity, func(code string, sessionID string) {
+		fmt.Printf("Pairing session ID: %s\n", sessionID)
 		fmt.Printf("Pairing code: %s\n", code)
 		fmt.Println("This code expires in five minutes. Do not share it with anyone.")
 	})
