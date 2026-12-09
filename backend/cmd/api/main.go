@@ -35,6 +35,15 @@ func main() {
 		log.Print("Supabase authentication is not configured; protected routes will return 503")
 	}
 
+	var pairingHandler *pairing.Handler
+	if projectURL != "" && os.Getenv("SUPABASE_SERVICE_ROLE_KEY") != "" {
+		store, err := pairing.NewService(projectURL, os.Getenv("SUPABASE_SERVICE_ROLE_KEY"))
+		if err != nil { log.Fatalf("invalid pairing configuration: %v", err) }
+		pairingHandler = pairing.NewHandler(store)
+	} else {
+		log.Print("Pairing is disabled; configure SUPABASE_SERVICE_ROLE_KEY on the server")
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, healthResponse{
@@ -43,6 +52,18 @@ func main() {
 			Time:   time.Now().UTC().Format(time.RFC3339),
 		})
 	})
+	mux.HandleFunc("POST /v1/pairing/sessions", func(w http.ResponseWriter,r *http.Request) {
+		if pairingHandler == nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"pairing is not configured"}); return }
+		pairingHandler.Start(w,r)
+	})
+	mux.HandleFunc("POST /v1/pairing/sessions/{id}/claim", func(w http.ResponseWriter,r *http.Request) {
+		if pairingHandler == nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"pairing is not configured"}); return }
+		pairingHandler.Claim(w,r)
+	})
+	mux.Handle("POST /v1/pairing/sessions/{id}/approve", auth.Middleware(verifier,http.HandlerFunc(func(w http.ResponseWriter,r *http.Request) {
+		if pairingHandler == nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"pairing is not configured"}); return }
+		pairingHandler.Approve(w,r)
+	})))
 	mux.Handle("GET /v1/me", auth.Middleware(verifier, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, ok := auth.UserFromContext(r.Context())
 		if !ok {
