@@ -20,7 +20,7 @@ Start enrollment (use the deployed HTTPS API URL):
 .\sentinel-agent.exe --pair --api-url https://YOUR-SENTINEL-API
 ```
 
-The agent creates an Ed25519 device identity and stores its private key in the operating system credential store through `go-keyring` (Windows Credential Manager/DPAPI-backed storage; Linux Secret Service). The private key is never written to the project config or printed. The agent displays a short-lived pairing code; approve that code from the authenticated Sentinel phone app. The agent polls the one-time claim endpoint and stores the resulting device ID in the OS credential store.
+The agent creates an Ed25519 device identity and stores its private key in the operating system credential store through `go-keyring` (Windows Credential Manager/DPAPI-backed storage; Linux Secret Service). The private key is never written to the project config or printed. The agent displays a pairing session UUID and a short-lived six-digit pairing code; enter both in the authenticated Sentinel phone app and approve only if you initiated the pairing. The agent polls the one-time claim endpoint and stores the resulting device ID in the OS credential store.
 
 On Ubuntu, a Secret Service provider (for example GNOME Keyring) must be running and unlocked. If the OS credential store is unavailable, pairing stops rather than falling back to plaintext key storage.
 
