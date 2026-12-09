@@ -13,6 +13,37 @@ create table if not exists public.trusted_phone_keys (
 create index if not exists trusted_phone_keys_user_status_idx
     on public.trusted_phone_keys(user_id,status);
 
+create unique index if not exists trusted_phone_keys_one_active_per_user
+    on public.trusted_phone_keys(user_id) where status='active';
+
+create or replace function public.register_trusted_phone_key(
+    p_user_id uuid,
+    p_public_key text,
+    p_key_fingerprint text
+) returns void
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  update public.trusted_phone_keys
+  set status='revoked'
+  where user_id=p_user_id and status='active'
+    and key_fingerprint <> p_key_fingerprint;
+
+  insert into public.trusted_phone_keys(user_id,public_key,key_fingerprint,status)
+  values(p_user_id,p_public_key,p_key_fingerprint,'active')
+  on conflict(user_id,key_fingerprint)
+  do update set public_key=excluded.public_key,status='active';
+end;
+$;
+
+revoke all on function public.register_trusted_phone_key(uuid,text,text)
+from public, anon, authenticated;
+grant execute on function public.register_trusted_phone_key(uuid,text,text)
+to service_role;
+
+
 create table if not exists public.phone_approval_challenges (
     id uuid primary key default gen_random_uuid(),
     user_id uuid not null references auth.users(id) on delete cascade,
