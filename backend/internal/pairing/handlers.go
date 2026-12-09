@@ -2,6 +2,7 @@ package pairing
 
 import (
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"sync"
@@ -45,7 +46,7 @@ func decode(w http.ResponseWriter,r *http.Request,v any) bool {
 	dec:=json.NewDecoder(r.Body); dec.DisallowUnknownFields()
 	if err:=dec.Decode(v); err!=nil { write(w,http.StatusBadRequest,map[string]string{"error":"invalid request body"}); return false }
 	var trailing any
-	if err:=dec.Decode(&trailing); err==nil { write(w,http.StatusBadRequest,map[string]string{"error":"request must contain one JSON object"});return false }
+	if err:=dec.Decode(&trailing); err!=io.EOF { write(w,http.StatusBadRequest,map[string]string{"error":"request must contain one JSON object"});return false }
 	return true
 }
 func write(w http.ResponseWriter,status int,v any) { w.Header().Set("Content-Type","application/json"); w.Header().Set("Cache-Control","no-store"); w.WriteHeader(status); _=json.NewEncoder(w).Encode(v) }
