@@ -9,6 +9,7 @@ import (
 
 	"github.com/coderhoper/sentinel/backend/internal/auth"
 	"github.com/coderhoper/sentinel/backend/internal/pairing"
+	"github.com/coderhoper/sentinel/backend/internal/phoneapproval"
 )
 
 type healthResponse struct {
@@ -28,15 +29,19 @@ func main() {
 	} else { log.Print("Supabase authentication is not configured; protected routes return 503") }
 
 	var pairHandler *pairing.Handler
+	var phoneHandler *phoneapproval.Handler
 	if projectURL!="" && os.Getenv("SUPABASE_SERVICE_ROLE_KEY")!="" {
 		store,err:=pairing.NewService(projectURL,os.Getenv("SUPABASE_SERVICE_ROLE_KEY")); if err!=nil { log.Fatalf("invalid pairing configuration: %v",err) }; pairHandler=pairing.NewHandler(store)
+		phoneStore,err:=phoneapproval.NewService(projectURL,os.Getenv("SUPABASE_SERVICE_ROLE_KEY")); if err!=nil { log.Fatalf("invalid phone approval configuration: %v",err) }; phoneHandler=phoneapproval.NewHandler(phoneStore)
 	} else { log.Print("Pairing disabled: configure SUPABASE_SERVICE_ROLE_KEY on the server") }
 
 	mux:=http.NewServeMux()
 	mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){ writeJSON(w,http.StatusOK,healthResponse{Status:"ok",Name:"sentinel-api",Time:time.Now().UTC().Format(time.RFC3339)}) })
 	mux.HandleFunc("POST /v1/pairing/sessions",func(w http.ResponseWriter,r *http.Request){ if pairHandler==nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"pairing is not configured"}); return }; pairHandler.Start(w,r) })
 	mux.HandleFunc("POST /v1/pairing/sessions/{id}/claim",func(w http.ResponseWriter,r *http.Request){ if pairHandler==nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"pairing is not configured"}); return }; pairHandler.Claim(w,r) })
-	mux.Handle("POST /v1/pairing/sessions/{id}/approve",auth.Middleware(verifier,http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){ if pairHandler==nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"pairing is not configured"}); return }; pairHandler.Approve(w,r) })))
+	mux.Handle("POST /v1/phone-keys/register",auth.Middleware(verifier,http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){ if phoneHandler==nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"phone approval is not configured"}); return }; phoneHandler.RegisterKey(w,r) })))
+	mux.Handle("POST /v1/pairing/sessions/{id}/challenge",auth.Middleware(verifier,http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){ if phoneHandler==nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"phone approval is not configured"}); return }; phoneHandler.CreateChallenge(w,r) })))
+	mux.Handle("POST /v1/pairing/sessions/{id}/approve",auth.Middleware(verifier,http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){ if phoneHandler==nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"phone approval is not configured"}); return }; phoneHandler.Approve(w,r) })))
 	mux.Handle("GET /v1/me",auth.Middleware(verifier,http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){ user,ok:=auth.UserFromContext(r.Context()); if !ok { writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"authenticated identity missing"}); return }; writeJSON(w,http.StatusOK,user) })))
 
 	server:=&http.Server{Addr:addr,Handler:securityHeaders(mux),ReadHeaderTimeout:5*time.Second,ReadTimeout:10*time.Second,WriteTimeout:15*time.Second,IdleTimeout:60*time.Second}
