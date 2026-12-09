@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+ "github.com/coderhoper/sentinel/backend/internal/commands"
 	"time"
 
 	"github.com/coderhoper/sentinel/backend/internal/auth"
@@ -27,12 +28,20 @@ func main() {
 		v,err:=auth.NewSupabaseVerifier(projectURL,apiKey); if err!=nil { log.Fatalf("invalid Supabase configuration: %v",err) }; verifier=v
 	} else { log.Print("Supabase authentication is not configured; protected routes return 503") }
 
+	var commandHandler *commands.Handler
+	if projectURL!="" && os.Getenv("SUPABASE_SERVICE_ROLE_KEY")!="" && os.Getenv("COMMAND_SIGNING_KEY_FILE")!="" {
+		encoded,err:=os.ReadFile(os.Getenv("COMMAND_SIGNING_KEY_FILE")); if err!=nil { log.Fatalf("cannot read command signing key file: %v",err) }
+		privateKey,err:=commands.DecodePrivateKey(string(encoded)); if err!=nil { log.Fatalf("invalid command signing key: %v",err) }
+		store,err:=commands.NewService(projectURL,os.Getenv("SUPABASE_SERVICE_ROLE_KEY"),privateKey); if err!=nil { log.Fatalf("invalid command service configuration: %v",err) }; commandHandler=commands.NewHandler(store)
+	} else { log.Print("Command creation disabled: configure server-side service role and command signing key file") }
+
 	var pairHandler *pairing.Handler
 	if projectURL!="" && os.Getenv("SUPABASE_SERVICE_ROLE_KEY")!="" {
 		store,err:=pairing.NewService(projectURL,os.Getenv("SUPABASE_SERVICE_ROLE_KEY")); if err!=nil { log.Fatalf("invalid pairing configuration: %v",err) }; pairHandler=pairing.NewHandler(store)
 	} else { log.Print("Pairing disabled: configure SUPABASE_SERVICE_ROLE_KEY on the server") }
 
 	mux:=http.NewServeMux()
+	mux.Handle("POST /v1/devices/{id}/commands",auth.Middleware(verifier,http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){ if commandHandler==nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"command service is not configured"}); return }; commandHandler.Create(w,r) })))
 	mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){ writeJSON(w,http.StatusOK,healthResponse{Status:"ok",Name:"sentinel-api",Time:time.Now().UTC().Format(time.RFC3339)}) })
 	mux.HandleFunc("POST /v1/pairing/sessions",func(w http.ResponseWriter,r *http.Request){ if pairHandler==nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"pairing is not configured"}); return }; pairHandler.Start(w,r) })
 	mux.HandleFunc("POST /v1/pairing/sessions/{id}/claim",func(w http.ResponseWriter,r *http.Request){ if pairHandler==nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"pairing is not configured"}); return }; pairHandler.Claim(w,r) })
