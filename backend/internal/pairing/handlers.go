@@ -20,15 +20,16 @@ func (h *Handler) Start(w http.ResponseWriter,r *http.Request) {
 }
 func (h *Handler) Approve(w http.ResponseWriter,r *http.Request) {
 	user,ok:=auth.UserFromContext(r.Context()); if !ok { write(w,http.StatusUnauthorized,map[string]string{"error":"authentication required"}); return }
-	id:=strings.TrimPrefix(r.URL.Path,"/v1/pairing/sessions/"); id=strings.TrimSuffix(id,"/approve")
+	id:=r.PathValue("id")
 	var body struct { Code string `json:"pairing_code"` }
 	if !decode(w,r,&body) { return }
 	result,err:=h.service.Approve(r.Context(),id,body.Code,user.ID)
 	if err!=nil { write(w,http.StatusConflict,map[string]string{"error":err.Error()}); return }
+	if result["status"] != "approved" { write(w,http.StatusConflict,result); return }
 	write(w,http.StatusOK,result)
 }
 func (h *Handler) Claim(w http.ResponseWriter,r *http.Request) {
-	id:=strings.TrimPrefix(r.URL.Path,"/v1/pairing/sessions/"); id=strings.TrimSuffix(id,"/claim")
+	id:=r.PathValue("id")
 	var body struct { PollSecret string `json:"poll_secret"` }
 	if !decode(w,r,&body) { return }
 	result,err:=h.service.Claim(r.Context(),id,body.PollSecret)
