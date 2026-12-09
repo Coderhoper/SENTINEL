@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
+	"math/big"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -14,7 +15,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -44,9 +44,9 @@ func (s *Service) Start(ctx context.Context, in StartInput) (StartResult, error)
 
 	codeBytes := make([]byte, 4)
 	if _, err := rand.Read(codeBytes); err != nil { return StartResult{}, err }
-	code := strconv.Itoa(100000 + int(codeBytes[0])<<8%900000) // overwritten below with unbiased range
-	n := int(codeBytes[0])<<24 | int(codeBytes[1])<<16 | int(codeBytes[2])<<8 | int(codeBytes[3])
-	code = fmt.Sprintf("%06d", n%1000000)
+	codeNumber, err := rand.Int(rand.Reader, big.NewInt(1000000))
+	if err != nil { return StartResult{}, err }
+	code := fmt.Sprintf("%06d", codeNumber.Int64())
 	secretBytes := make([]byte, 32)
 	if _, err := rand.Read(secretBytes); err != nil { return StartResult{}, err }
 	secret := base64.RawURLEncoding.EncodeToString(secretBytes)
