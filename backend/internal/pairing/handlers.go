@@ -3,7 +3,6 @@ package pairing
 import (
 	"encoding/json"
 	"net/http"
-	"strings"
 
 	"github.com/coderhoper/sentinel/backend/internal/auth"
 )
