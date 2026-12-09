@@ -46,7 +46,7 @@ func validatePayload(kind string,raw json.RawMessage)error{
  switch kind{
  case "heartbeat","collect_status":var p struct{};return strict(raw,&p)
  case "report_location":var p struct{Latitude float64 `json:"latitude"`;Longitude float64 `json:"longitude"`;Accuracy float64 `json:"accuracy_meters"`};if err:=strict(raw,&p);err!=nil{return err};if p.Latitude < -90||p.Latitude>90||p.Longitude < -180||p.Longitude>180||p.Accuracy<0{return errors.New("invalid location values")};return nil
- case "list_files","move_to_quarantine":var p struct{RootToken string `json:"root_token"`;Path string `json:"path"`};if err:=strict(raw,&p);err!=nil{return err};if strings.TrimSpace(p.RootToken)==""||strings.TrimSpace(p.Path)==""||strings.Contains(p.Path,".."){return errors.New("root_token and safe relative path are required")};return nil
+ case "list_files","move_to_quarantine":var p struct{RootToken string `json:"root_token"`;Path string `json:"path"`};if err:=strict(raw,&p);err!=nil{return err};clean:=strings.ReplaceAll(p.Path,"\\\\","/");if strings.TrimSpace(p.RootToken)==""||strings.TrimSpace(clean)==""||strings.HasPrefix(clean,"/"){return errors.New("root_token and safe relative path are required")};for _,part:=range strings.Split(clean,"/"){if part==".."||part=="."{return errors.New("unsafe relative path")}};return nil
  default:return errors.New("command type is not enabled")
  }
 }
