@@ -30,7 +30,7 @@ func NewClient(apiURL string)(*Client,error) {
  }
  return &Client{baseURL:apiURL,http:&http.Client{Timeout:10*time.Second}},nil
 }
-func (c *Client) Pair(ctx context.Context,deviceName,platform string,id *identity.Identity,onCode func(string))(string,error) {
+func (c *Client) Pair(ctx context.Context,deviceName,platform string,id *identity.Identity,onCode func(string, string))(string,error) {
  body:=map[string]string{"device_name":deviceName,"platform":platform,"public_key":base64.StdEncoding.EncodeToString(id.PublicKey)}
  raw,err:=json.Marshal(body); if err!=nil{return "",err}
  req,err:=http.NewRequestWithContext(ctx,http.MethodPost,c.baseURL+"/v1/pairing/sessions",bytes.NewReader(raw)); if err!=nil{return "",err}
