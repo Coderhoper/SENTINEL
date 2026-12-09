@@ -2,6 +2,7 @@ package pairing
 
 import (
 	"context"
+	"encoding/json"
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
