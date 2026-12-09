@@ -57,16 +57,47 @@ as $$
 declare s public.pairing_sessions%rowtype;
 begin
   select * into s from public.pairing_sessions where id=p_session_id for update;
-  if not found or s.poll_secret_hash <> p_poll_secret_hash then raise exception 'pairing credentials rejected'; end if;
-  if s.status='pending' and s.expires_at<=now() then
-    update public.pairing_sessions set status='expired' where id=p_session_id;
+  if not found or s.poll_secret_hash <> p_poll_secret_hash then
+    raise exception 'pairing credentials rejected';
+  end if;
+
+  -- A response can be lost after the transaction commits. Permit the same
+  -- high-entropy poll secret to retrieve the same enrollment result on retry.
+  if s.status='claimed' then
+    return jsonb_build_object(
+      'status','claimed',
+      'device_id',s.device_id,
+      'device_name',s.device_name,
+      'platform',s.platform,
+      'public_key',s.public_key
+    );
+  end if;
+
+  -- Approval creates an active device row. If the desktop never claims before
+  -- the five-minute session expiry, revoke that orphaned enrollment.
+  if s.expires_at<=now() then
+    if s.status='approved' and s.device_id is not null then
+      update public.devices
+      set status='revoked',updated_at=now()
+      where id=s.device_id and user_id=s.user_id and status='active';
+    end if;
+    if s.status in ('pending','approved') then
+      update public.pairing_sessions set status='expired' where id=p_session_id;
+    end if;
     return jsonb_build_object('status','expired');
   end if;
+
   if s.status='pending' then return jsonb_build_object('status','pending'); end if;
-  if s.status='claimed' then return jsonb_build_object('status','claimed'); end if;
   if s.status<>'approved' then return jsonb_build_object('status',s.status); end if;
+
   update public.pairing_sessions set status='claimed',claimed_at=now() where id=p_session_id;
-  return jsonb_build_object('status','claimed','device_id',s.device_id,'device_name',s.device_name,'platform',s.platform,'public_key',s.public_key);
+  return jsonb_build_object(
+    'status','claimed',
+    'device_id',s.device_id,
+    'device_name',s.device_name,
+    'platform',s.platform,
+    'public_key',s.public_key
+  );
 end;
 $$;
 
