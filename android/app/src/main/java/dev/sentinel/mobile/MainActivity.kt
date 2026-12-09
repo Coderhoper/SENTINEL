@@ -120,7 +120,7 @@ class MainActivity : FragmentActivity() {
                         if (busy) CircularProgressIndicator()
                         Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
                         Text(
-                            "Biometrics are used locally to gate approval. Sentinel never reads fingerprint templates. Remote device commands are not enabled by this app yet.",
+                            "Strong biometrics authorize a one-time challenge signed by this phone's non-exportable Keystore key. The Sentinel server verifies the signature. Sentinel never reads fingerprint templates.",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -170,35 +170,51 @@ class MainActivity : FragmentActivity() {
             return
         }
         busy = true
-        status = "Waiting for biometric confirmation…"
-        val challenge = "sentinel-pairing-approval-v1:$sessionId:$pairingCode".toByteArray(Charsets.UTF_8)
-        biometric.approve(this, challenge) { result ->
-            result.onFailure { error ->
-                busy = false
-                status = error.message ?: "Biometric approval cancelled."
-            }
-            result.onSuccess {
-                lifecycleScope.launch {
-                    status = "Biometric check passed. Sending approval…"
-                    try {
-                        val outcome = withContext(Dispatchers.IO) {
-                            pairing.approve(activeSession, sessionId, pairingCode)
-                        }
-                        status = if (outcome == "approved") {
-                            "Computer pairing approved. The desktop agent should now complete enrollment."
-                        } else {
-                            "Pairing response: $outcome"
-                        }
-                        if (outcome == "approved") {
-                            sessionId = ""
-                            pairingCode = ""
-                        }
-                    } catch (error: Exception) {
-                        status = error.message ?: "Pairing approval failed."
-                    } finally {
+        lifecycleScope.launch {
+            try {
+                status = "Registering this phone's secure approval key…"
+                val challenge = withContext(Dispatchers.IO) {
+                    biometric.createKeyIfMissing()
+                    pairing.registerPhoneKey(activeSession, biometric.publicKeyBase64())
+                    pairing.createChallenge(activeSession, sessionId, pairingCode)
+                }
+                val challengeBytes = android.util.Base64.decode(
+                    challenge.value,
+                    android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP
+                )
+                status = "Confirm the server challenge with your biometrics…"
+                biometric.approve(this@MainActivity, challengeBytes) { result ->
+                    result.onFailure { error ->
                         busy = false
+                        status = error.message ?: "Biometric approval cancelled."
+                    }
+                    result.onSuccess { signature ->
+                        lifecycleScope.launch {
+                            status = "Verifying the phone signature on the Sentinel server…"
+                            try {
+                                val outcome = withContext(Dispatchers.IO) {
+                                    pairing.approve(activeSession, sessionId, pairingCode, challenge, signature)
+                                }
+                                status = if (outcome == "approved") {
+                                    "Phone signature verified. Computer pairing approved."
+                                } else {
+                                    "Pairing response: $outcome"
+                                }
+                                if (outcome == "approved") {
+                                    sessionId = ""
+                                    pairingCode = ""
+                                }
+                            } catch (error: Exception) {
+                                status = error.message ?: "Pairing approval failed."
+                            } finally {
+                                busy = false
+                            }
+                        }
                     }
                 }
+            } catch (error: Exception) {
+                status = error.message ?: "Could not prepare secure approval."
+                busy = false
             }
         }
     }
