@@ -37,8 +37,9 @@ func (s *Service) RegisterKey(ctx context.Context,userID,pubB64 string) error {
 	pub,err:=x509.ParsePKIXPublicKey(der); if err!=nil{return errors.New("invalid phone public key")}
 	key,ok:=pub.(*ecdsa.PublicKey); if !ok || key.Curve.Params().Name!="P-256" { return errors.New("phone public key must be ECDSA P-256") }
 	sum:=sha256.Sum256(der)
-	body:=map[string]any{"user_id":userID,"public_key":pubB64,"key_fingerprint":hex.EncodeToString(sum[:]),"status":"active"}
-	return s.request(ctx,http.MethodPost,"/rest/v1/trusted_phone_keys?on_conflict=user_id,key_fingerprint",body,nil,"resolution=merge-duplicates,return=minimal")
+	return s.request(ctx,http.MethodPost,"/rest/v1/rpc/register_trusted_phone_key",map[string]any{
+		"p_user_id":userID,"p_public_key":pubB64,"p_key_fingerprint":hex.EncodeToString(sum[:]),
+	},nil,"")
 }
 
 func (s *Service) CreateChallenge(ctx context.Context,userID,sessionID,code string) (Challenge,error) {
