@@ -39,7 +39,7 @@ func (c *Client) Pair(ctx context.Context,deviceName,platform string,id *identit
  var started startResponse
  if err:=decodeResponse(resp,&started);err!=nil{return "",err}
  if started.SessionID=="" || started.PairingCode=="" || started.PollSecret=="" {return "",errors.New("API returned incomplete pairing credentials")}
- if onCode!=nil {onCode(started.PairingCode)}
+ if onCode!=nil {onCode(started.PairingCode, started.SessionID)}
  ticker:=time.NewTicker(2*time.Second); defer ticker.Stop()
  for {
   if time.Now().After(started.ExpiresAt) {return "",errors.New("pairing session expired; start a new pairing session")}
