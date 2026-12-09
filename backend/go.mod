@@ -1,3 +1,3 @@
-module github.com/your-account/sentinel/backend
+module github.com/coderhoper/sentinel/backend
 
 go 1.26.0
