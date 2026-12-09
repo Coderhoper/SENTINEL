@@ -14,3 +14,6 @@ The first Compose dashboard is a deliberately disconnected shell. Pairing, Supab
 - The phone private key must never leave Android Keystore.
 - Keep service-role keys out of the APK.
 - Use HTTPS only; never enable cleartext API traffic in production.
+
+## Biometric signing primitive
+`security/BiometricKeyManager.kt` creates an EC P-256 signing key in Android Keystore. The private key is non-exportable and signing requires strong biometric authentication. The helper signs a caller-supplied challenge only after the system biometric prompt succeeds. It does not access or store fingerprint templates. This is a local cryptographic primitive; it is not yet wired to server-side access-request approval, and the phone key is not yet registered with the backend.
