@@ -9,6 +9,7 @@ android {
  defaultConfig { applicationId = "dev.sentinel.mobile"; minSdk = 29; targetSdk = 36; versionCode = 1; versionName = "0.1.0" }
  buildFeatures { compose = true }
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+ kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
  val composeBom = platform("androidx.compose:compose-bom:2025.12.00")
