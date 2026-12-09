@@ -1,18 +1,16 @@
-# Android app scaffold
+# Sentinel Android app
 
-Create the native project in Android Studio:
-- Template: Empty Activity
-- Language: Kotlin
-- UI: Jetpack Compose
-- Minimum SDK: API 29 (Android 10)
-- Package: `dev.sentinel.mobile`
+Native Kotlin + Jetpack Compose application. Package: dev.sentinel.mobile. Minimum Android version: API 29.
 
-Initial packages:
-- `auth/` — Supabase Auth session handling
-- `biometric/` — AndroidX BiometricPrompt and Keystore-backed signing
-- `devices/` — device list and status
-- `approvals/` — operation-specific approval UI
-- `network/` — HTTPS API client
-- `files/` — protected-root browser (later milestone)
+## Build
+Open this android directory in Android Studio using JDK 21. The project uses Android Gradle Plugin 8.13.2 and Kotlin 2.2.21. Let Android Studio install the required Android SDK platform and build tools. For terminal builds, use a Gradle 8.13-compatible wrapper; the system Gradle 9.x installation is not guaranteed to be compatible with this Android Gradle Plugin.
 
-Do not store biometric data. Use BiometricPrompt to authorize use of a Keystore key. Keep API secrets out of the APK.
+## Current state
+The first Compose dashboard is a deliberately disconnected shell. Pairing, Supabase Auth, Keystore-backed signing, and BiometricPrompt approval are not enabled yet. The disabled controls are intentional; do not treat this screen as a functional remote-management client.
+
+## Security requirements
+- Do not store fingerprint or face data.
+- Use BiometricPrompt only to authorize a non-exportable Android Keystore private key.
+- The phone private key must never leave Android Keystore.
+- Keep service-role keys out of the APK.
+- Use HTTPS only; never enable cleartext API traffic in production.
