@@ -24,7 +24,7 @@ create or replace function public.register_trusted_phone_key(
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
   update public.trusted_phone_keys
   set status='revoked'
@@ -36,7 +36,7 @@ begin
   on conflict(user_id,key_fingerprint)
   do update set public_key=excluded.public_key,status='active';
 end;
-$;
+$$;
 
 revoke all on function public.register_trusted_phone_key(uuid,text,text)
 from public, anon, authenticated;
