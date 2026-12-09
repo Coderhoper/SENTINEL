@@ -43,3 +43,6 @@ The biometric prompt uses a non-exportable Android Keystore signing key. Fingerp
 - The pairing migration must be reviewed and applied to the live Supabase project.
 - The Android app currently handles sign-in and first-time pairing approval only.
 - No live device list, command channel, location reporting, file access, or remote execution is implemented.
+
+
+Build validation: the Android debug APK is assembled by the repository's `Android checks` GitHub Actions workflow on pull requests.
