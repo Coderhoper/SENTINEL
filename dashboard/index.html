@@ -22,18 +22,48 @@
 const SUPABASE_URL='https://xqujdaynqbkrhztxtgnu.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY='sb_publishable_xdzCbs7j2l4HZc3yDE7t5A_NXPhpXje';
 const API_URL='https://sentinel-acs7.onrender.com';
-const supabase=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:true}});
+let supabase=null;
+let startupError=null;
+try {
+  if (!window.supabase || typeof window.supabase.createClient !== 'function') throw new Error('Supabase JavaScript library did not initialize. Check CDN or browser network blocking.');
+  supabase=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{autoRefreshToken:true,persistSession:true,detectSessionInUrl:true}});
+} catch (error) {
+  startupError=error;
+  console.error('[SENTINEL] Supabase client initialization failed:',error);
+}
 const $=id=>document.getElementById(id);let currentDevices=[];
 function escapeHTML(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function relativeTime(value){if(!value)return 'Never';const date=new Date(value);if(Number.isNaN(date.getTime()))return 'Unknown';return date.toLocaleString();}
 function showApp(user){$('login').classList.add('hidden');$('app').classList.remove('hidden');$('identity').textContent=user.email||'Authenticated operator';$('identity').classList.remove('hidden');$('signout').classList.remove('hidden');}
 function showLogin(){ $('app').classList.add('hidden');$('login').classList.remove('hidden');$('identity').classList.add('hidden');$('signout').classList.add('hidden');}
 function renderDevices(){const q=$('search').value.trim().toLowerCase();const filtered=currentDevices.filter(d=>(d.device_name+' '+d.platform+' '+d.status).toLowerCase().includes(q));$('deviceCards').innerHTML=filtered.map(d=>{const state=String(d.status||'unknown').toLowerCase();const color=state==='online'?'bg-emerald-400':state==='alerted'?'bg-rose-400':state==='isolated'?'bg-amber-400':'bg-slate-500';return '<article class="panel p-5"><div class="flex items-center justify-between text-xs text-slate-400"><span>ENDPOINT</span><span class="capitalize"><i class="inline-block w-2 h-2 rounded-full mr-2 '+color+'"></i>'+escapeHTML(state)+'</span></div><h3 class="text-lg font-bold mt-4 break-words">'+escapeHTML(d.device_name||d.id)+'</h3><p class="text-sm text-slate-400 mt-1">'+escapeHTML(d.platform||'Platform not reported')+'</p><div class="border-t border-slate-800 mt-4 pt-3 space-y-2 text-xs"><p class="flex justify-between gap-3"><span class="text-slate-500">Device ID</span><span class="mono break-all">'+escapeHTML(d.id)+'</span></p><p class="flex justify-between gap-3"><span class="text-slate-500">Agent</span><span>'+escapeHTML(d.agent_version||'Not reported')+'</span></p><p class="flex justify-between gap-3"><span class="text-slate-500">Last seen</span><span>'+escapeHTML(relativeTime(d.last_seen_at))+'</span></p><p class="flex justify-between gap-3"><span class="text-slate-500">Enrolled</span><span>'+escapeHTML(relativeTime(d.enrolled_at||d.created_at))+'</span></p></div></article>';}).join('');if(!filtered.length)$('deviceCards').innerHTML='<div class="panel p-6 text-slate-400 sm:col-span-2 xl:col-span-3">'+(currentDevices.length?'No devices match your search.':'No devices are enrolled in this account yet. Pair a device to populate the inventory.')+'</div>';}
-async function loadInventory(){const {data:{session}}=await supabase.auth.getSession();if(!session){showLogin();return;}$('statusMessage').textContent='Loading authenticated inventory…';try{const [meResponse,devicesResponse]=await Promise.all([fetch(API_URL+'/v1/me',{headers:{Authorization:'Bearer '+session.access_token}}),fetch(API_URL+'/v1/devices',{headers:{Authorization:'Bearer '+session.access_token}})]);if(meResponse.status===401||devicesResponse.status===401){throw new Error('The SENTINEL API rejected this access token (HTTP 401). Your Supabase session has been kept active. Check the backend Supabase configuration and API logs.');}if(!meResponse.ok)throw new Error('Operator verification failed (HTTP '+meResponse.status+').');if(!devicesResponse.ok)throw new Error('Inventory request failed (HTTP '+devicesResponse.status+').');const payload=await devicesResponse.json();currentDevices=Array.isArray(payload.devices)?payload.devices:[];$('total').textContent=currentDevices.length;$('online').textContent=currentDevices.filter(d=>d.status==='online').length;$('alerted').textContent=currentDevices.filter(d=>d.status==='alerted').length;$('isolated').textContent=currentDevices.filter(d=>d.status==='isolated').length;renderDevices();$('statusMessage').textContent='Inventory synced · '+new Date().toLocaleTimeString();}catch(error){$('statusMessage').textContent=error.message;$('deviceCards').innerHTML='<div class="panel p-5 text-rose-300 sm:col-span-2 xl:col-span-3">'+escapeHTML(error.message)+'</div>';}}
-$('loginForm').addEventListener('submit',async event=>{event.preventDefault();$('loginButton').disabled=true;$('loginButton').textContent='Signing in…';$('loginMessage').textContent='';const {data,error}=await supabase.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});$('loginButton').disabled=false;$('loginButton').textContent='Sign in';if(error){$('loginMessage').textContent=error.message;return;}showApp(data.user);await loadInventory();});
+async function loadInventory(){if(!supabase){showLogin();$('statusMessage').textContent='Application initialization failed: '+(startupError?.message||'Supabase client unavailable.');return;}let sessionResult;try{sessionResult=await supabase.auth.getSession();}catch(error){$('statusMessage').textContent='Could not restore your sign-in session: '+(error?.message||'Unexpected browser error.');return;}const session=sessionResult?.data?.session;if(!session){showLogin();return;}$('statusMessage').textContent='Loading authenticated inventory…';try{const [meResponse,devicesResponse]=await Promise.all([fetch(API_URL+'/v1/me',{headers:{Authorization:'Bearer '+session.access_token}}),fetch(API_URL+'/v1/devices',{headers:{Authorization:'Bearer '+session.access_token}})]);if(meResponse.status===401||devicesResponse.status===401){throw new Error('The SENTINEL API rejected this access token (HTTP 401). Your Supabase session has been kept active. Check the backend Supabase configuration and API logs.');}if(!meResponse.ok)throw new Error('Operator verification failed (HTTP '+meResponse.status+').');if(!devicesResponse.ok)throw new Error('Inventory request failed (HTTP '+devicesResponse.status+').');const payload=await devicesResponse.json();currentDevices=Array.isArray(payload.devices)?payload.devices:[];$('total').textContent=currentDevices.length;$('online').textContent=currentDevices.filter(d=>d.status==='online').length;$('alerted').textContent=currentDevices.filter(d=>d.status==='alerted').length;$('isolated').textContent=currentDevices.filter(d=>d.status==='isolated').length;renderDevices();$('statusMessage').textContent='Inventory synced · '+new Date().toLocaleTimeString();}catch(error){$('statusMessage').textContent=error.message;$('deviceCards').innerHTML='<div class="panel p-5 text-rose-300 sm:col-span-2 xl:col-span-3">'+escapeHTML(error.message)+'</div>';}}
+$('loginForm').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const button=$('loginButton'), message=$('loginMessage');
+  if(!supabase){message.textContent='Sign-in unavailable: '+(startupError?.message||'Supabase client unavailable.');return;}
+  button.disabled=true;button.textContent='Signing in…';message.textContent='';
+  try {
+    const {data,error}=await supabase.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});
+    if(error){message.textContent=error.message;console.error('[SENTINEL] Supabase sign-in failed:',error);return;}
+    if(!data?.user){message.textContent='Supabase returned no authenticated user. Please try again.';return;}
+    showApp(data.user);await loadInventory();
+  } catch(error) {
+    console.error('[SENTINEL] Unexpected sign-in error:',error);
+    message.textContent='Sign-in failed: '+(error?.message||'Unexpected browser error. Check your connection.');
+  } finally {button.disabled=false;button.textContent='Sign in';}
+});
 $('signout').addEventListener('click',async()=>{await supabase.auth.signOut();currentDevices=[];showLogin();});
 $('refresh').addEventListener('click',loadInventory);$('search').addEventListener('input',renderDevices);
-supabase.auth.onAuthStateChange((_event,session)=>{if(session){showApp(session.user);setTimeout(loadInventory,0);}else showLogin();});
-(async()=>{const {data:{session}}=await supabase.auth.getSession();if(session){showApp(session.user);await loadInventory();}else showLogin();})();
+if(supabase){
+  supabase.auth.onAuthStateChange((_event,session)=>{
+    if(session){showApp(session.user);setTimeout(()=>loadInventory().catch(error=>console.error('[SENTINEL] Inventory refresh failed:',error)),0);}
+    else showLogin();
+  });
+  (async()=>{
+    try {const {data:{session}}=await supabase.auth.getSession();if(session){showApp(session.user);await loadInventory();}else showLogin();}
+    catch(error){console.error('[SENTINEL] Session initialization failed:',error);showLogin();$('loginMessage').textContent='Could not initialize session: '+(error?.message||'Unexpected browser error.');}
+  })();
+} else {showLogin();$('loginMessage').textContent='Application initialization failed: '+(startupError?.message||'Supabase client unavailable.');}
 </script>
 </body></html>
