@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/coderhoper/sentinel/backend/internal/auth"
+	"github.com/coderhoper/sentinel/backend/internal/inventory"
+	"github.com/coderhoper/sentinel/backend/internal/heartbeat"
 	"github.com/coderhoper/sentinel/backend/internal/pairing"
 )
 
@@ -27,17 +29,40 @@ func main() {
 		v,err:=auth.NewSupabaseVerifier(projectURL,apiKey); if err!=nil { log.Fatalf("invalid Supabase configuration: %v",err) }; verifier=v
 	} else { log.Print("Supabase authentication is not configured; protected routes return 503") }
 
+	var inventoryStore *inventory.Store
+	if projectURL != "" && os.Getenv("SUPABASE_SERVICE_ROLE_KEY") != "" {
+		store, err := inventory.NewStore(projectURL, os.Getenv("SUPABASE_SERVICE_ROLE_KEY"))
+		if err != nil { log.Fatalf("invalid inventory configuration: %v", err) }
+		inventoryStore = store
+	} else { log.Print("Device inventory disabled: configure SUPABASE_SERVICE_ROLE_KEY on the server") }
+
+	var heartbeatHandler *heartbeat.Handler
+	if projectURL != "" && os.Getenv("SUPABASE_SERVICE_ROLE_KEY") != "" {
+		store, err := heartbeat.NewStore(projectURL, os.Getenv("SUPABASE_SERVICE_ROLE_KEY"))
+		if err != nil { log.Fatalf("invalid heartbeat configuration: %v", err) }
+		heartbeatHandler = heartbeat.NewHandler(store)
+	} else { log.Print("Device heartbeat disabled: configure SUPABASE_SERVICE_ROLE_KEY on the server") }
+
 	var pairHandler *pairing.Handler
 	if projectURL!="" && os.Getenv("SUPABASE_SERVICE_ROLE_KEY")!="" {
 		store,err:=pairing.NewService(projectURL,os.Getenv("SUPABASE_SERVICE_ROLE_KEY")); if err!=nil { log.Fatalf("invalid pairing configuration: %v",err) }; pairHandler=pairing.NewHandler(store)
 	} else { log.Print("Pairing disabled: configure SUPABASE_SERVICE_ROLE_KEY on the server") }
 
 	mux:=http.NewServeMux()
+	mux.Handle("POST /v1/agent/heartbeat", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { if heartbeatHandler == nil { writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error":"device heartbeat is not configured"}); return }; heartbeatHandler.ServeHTTP(w,r) }))
 	mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){ writeJSON(w,http.StatusOK,healthResponse{Status:"ok",Name:"sentinel-api",Time:time.Now().UTC().Format(time.RFC3339)}) })
 	mux.HandleFunc("POST /v1/pairing/sessions",func(w http.ResponseWriter,r *http.Request){ if pairHandler==nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"pairing is not configured"}); return }; pairHandler.Start(w,r) })
 	mux.HandleFunc("POST /v1/pairing/sessions/{id}/claim",func(w http.ResponseWriter,r *http.Request){ if pairHandler==nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"pairing is not configured"}); return }; pairHandler.Claim(w,r) })
 	mux.Handle("POST /v1/pairing/sessions/{id}/approve",auth.Middleware(verifier,http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){ if pairHandler==nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"pairing is not configured"}); return }; pairHandler.Approve(w,r) })))
 	mux.Handle("GET /v1/me",auth.Middleware(verifier,http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){ user,ok:=auth.UserFromContext(r.Context()); if !ok { writeJSON(w,http.StatusInternalServerError,map[string]string{"error":"authenticated identity missing"}); return }; writeJSON(w,http.StatusOK,user) })))
+	mux.Handle("GET /v1/devices", auth.Middleware(verifier, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if inventoryStore == nil { writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error":"device inventory is not configured"}); return }
+		user, ok := auth.UserFromContext(r.Context())
+		if !ok { writeJSON(w, http.StatusInternalServerError, map[string]string{"error":"authenticated identity missing"}); return }
+		devices, err := inventoryStore.ListDevices(r.Context(), user.ID)
+		if err != nil { log.Printf("device inventory query failed: %v", err); writeJSON(w, http.StatusBadGateway, map[string]string{"error":"could not load device inventory"}); return }
+		writeJSON(w, http.StatusOK, map[string]any{"devices": devices})
+	})))
 
 	server:=&http.Server{Addr:addr,Handler:securityHeaders(mux),ReadHeaderTimeout:5*time.Second,ReadTimeout:10*time.Second,WriteTimeout:15*time.Second,IdleTimeout:60*time.Second}
 	log.Printf("Sentinel API listening on %s",addr)
