@@ -281,8 +281,7 @@ private fun SignInScreen(
         ) {
             Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                 Eyebrow("IDENTITY VERIFICATION")
-                Text("Your devices.
-Under your protection.", color = SentinelIvory, fontSize = 29.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold)
+                Text("Your devices.\nUnder your protection.", color = SentinelIvory, fontSize = 29.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold)
                 Text("Sign in to open your personal security command centre.", color = SentinelMuted)
                 OutlinedTextField(email, onEmailChange, label = { Text("Email address") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(password, onPasswordChange, label = { Text("Password") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -367,8 +366,7 @@ private fun DashboardScreen(devices: List<SentinelDevice>, onOpenDevices: () -> 
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xE908111D), Color(0x5508111D), Color(0x9908111D)))))
             Column(Modifier.align(Alignment.CenterStart).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Eyebrow("SENTINEL NETWORK")
-                Text("Your security.
-One command centre.", color = Color.White, fontSize = 23.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold)
+                Text("Your security.\nOne command centre.", color = Color.White, fontSize = 23.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold)
                 Text("Manage devices and approve trusted actions.", color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp)
             }
         }
