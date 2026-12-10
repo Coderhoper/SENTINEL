@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/coderhoper/sentinel/backend/internal/auth"
@@ -64,10 +65,39 @@ func main() {
 		writeJSON(w, http.StatusOK, map[string]any{"devices": devices})
 	})))
 
-	server:=&http.Server{Addr:addr,Handler:securityHeaders(mux),ReadHeaderTimeout:5*time.Second,ReadTimeout:10*time.Second,WriteTimeout:15*time.Second,IdleTimeout:60*time.Second}
+	server:=&http.Server{Addr:addr,Handler:securityHeaders(cors(mux)),ReadHeaderTimeout:5*time.Second,ReadTimeout:10*time.Second,WriteTimeout:15*time.Second,IdleTimeout:60*time.Second}
 	log.Printf("Sentinel API listening on %s",addr)
 	if err:=server.ListenAndServe(); err!=nil && err!=http.ErrServerClosed { log.Fatal(err) }
 }
 func envOr(key,fallback string) string { if v:=os.Getenv(key); v!="" { return v }; return fallback }
 func writeJSON(w http.ResponseWriter,status int,value any) { w.Header().Set("Content-Type","application/json"); w.WriteHeader(status); _=json.NewEncoder(w).Encode(value) }
 func securityHeaders(next http.Handler) http.Handler { return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){ w.Header().Set("X-Content-Type-Options","nosniff"); w.Header().Set("Cache-Control","no-store"); next.ServeHTTP(w,r) }) }
+
+// cors allows only the deployed SENTINEL dashboard origins. No wildcard origins or cookies are used.
+func cors(next http.Handler) http.Handler {
+	allowed := map[string]bool{
+		"https://sentinel-dashboard-1gj8qdpss-danielkiarie013n-2879.vercel.app": true,
+		"https://sentinel-dashboard-git-feat-classi-cff2cd-danielkiarie013n-2879.vercel.app": true,
+		"http://localhost:8000": true,
+		"http://127.0.0.1:8000": true,
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := strings.TrimSpace(r.Header.Get("Origin"))
+		if allowed[origin] {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Add("Vary", "Origin")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, apikey")
+			w.Header().Set("Access-Control-Max-Age", "600")
+		}
+		if r.Method == http.MethodOptions {
+			if !allowed[origin] {
+				http.Error(w, "origin not allowed", http.StatusForbidden)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
