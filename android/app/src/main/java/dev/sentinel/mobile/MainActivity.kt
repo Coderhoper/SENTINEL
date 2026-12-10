@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -285,7 +286,7 @@ class MainActivity : FragmentActivity() {
         eyebrow: String,
         title: String,
         description: String,
-        content: @androidx.compose.runtime.Composable Column.() -> Unit
+        content: @androidx.compose.runtime.Composable ColumnScope.() -> Unit
     ) {
         Card(
             modifier = Modifier.fillMaxWidth(),
