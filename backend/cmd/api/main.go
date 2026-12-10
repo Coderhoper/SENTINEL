@@ -9,6 +9,7 @@ import (
 
 	"github.com/coderhoper/sentinel/backend/internal/auth"
 	"github.com/coderhoper/sentinel/backend/internal/inventory"
+	"github.com/coderhoper/sentinel/backend/internal/heartbeat"
 	"github.com/coderhoper/sentinel/backend/internal/pairing"
 )
 
@@ -35,12 +36,20 @@ func main() {
 		inventoryStore = store
 	} else { log.Print("Device inventory disabled: configure SUPABASE_SERVICE_ROLE_KEY on the server") }
 
+	var heartbeatHandler *heartbeat.Handler
+	if projectURL != "" && os.Getenv("SUPABASE_SERVICE_ROLE_KEY") != "" {
+		store, err := heartbeat.NewStore(projectURL, os.Getenv("SUPABASE_SERVICE_ROLE_KEY"))
+		if err != nil { log.Fatalf("invalid heartbeat configuration: %v", err) }
+		heartbeatHandler = heartbeat.NewHandler(store)
+	} else { log.Print("Device heartbeat disabled: configure SUPABASE_SERVICE_ROLE_KEY on the server") }
+
 	var pairHandler *pairing.Handler
 	if projectURL!="" && os.Getenv("SUPABASE_SERVICE_ROLE_KEY")!="" {
 		store,err:=pairing.NewService(projectURL,os.Getenv("SUPABASE_SERVICE_ROLE_KEY")); if err!=nil { log.Fatalf("invalid pairing configuration: %v",err) }; pairHandler=pairing.NewHandler(store)
 	} else { log.Print("Pairing disabled: configure SUPABASE_SERVICE_ROLE_KEY on the server") }
 
 	mux:=http.NewServeMux()
+	mux.Handle("POST /v1/agent/heartbeat", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { if heartbeatHandler == nil { writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error":"device heartbeat is not configured"}); return }; heartbeatHandler.ServeHTTP(w,r) }))
 	mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){ writeJSON(w,http.StatusOK,healthResponse{Status:"ok",Name:"sentinel-api",Time:time.Now().UTC().Format(time.RFC3339)}) })
 	mux.HandleFunc("POST /v1/pairing/sessions",func(w http.ResponseWriter,r *http.Request){ if pairHandler==nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"pairing is not configured"}); return }; pairHandler.Start(w,r) })
 	mux.HandleFunc("POST /v1/pairing/sessions/{id}/claim",func(w http.ResponseWriter,r *http.Request){ if pairHandler==nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"pairing is not configured"}); return }; pairHandler.Claim(w,r) })
