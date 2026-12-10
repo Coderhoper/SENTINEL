@@ -47,4 +47,6 @@ The Go service reads `public.devices` through Supabase's PostgREST endpoint. Con
 
 ## Current scope
 
-This endpoint provides inventory metadata only. Device status freshness still depends on the existing pairing/enrollment data. Agent heartbeat ingestion, status telemetry, command delivery, and dashboard rendering are not included in this slice. No migration is applied and no hosted Supabase settings are changed by this code change.
+This endpoint provides inventory metadata only. Device status freshness still depends on the existing pairing/enrollment data. The signed desktop-agent heartbeat endpoint is `POST /v1/agent/heartbeat`. It verifies an Ed25519 signature using the enrolled device public key, rejects stale timestamps and invalid/replayed UUID nonces, and records device status through the `record_device_heartbeat` database function. The database function and nonce table are defined in `supabase/migrations/20261210130000_device_heartbeat.sql`.
+
+Apply that migration manually before enabling heartbeat ingestion. The API requires the server-only `SUPABASE_SERVICE_ROLE_KEY`. The agent sends only device ID, OS/runtime identification, and agent version; it does not send file contents, location, or remote commands. No migration is applied and no hosted Supabase settings are changed by this code change.
