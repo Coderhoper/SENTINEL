@@ -10,8 +10,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/coderhoper/sentinel/desktop-agent/internal/identity"
 	"github.com/coderhoper/sentinel/desktop-agent/internal/heartbeat"
+	"github.com/coderhoper/sentinel/desktop-agent/internal/identity"
 	"github.com/coderhoper/sentinel/desktop-agent/internal/pairing"
 )
 
@@ -27,14 +27,45 @@ func main() {
 		fmt.Printf("Sentinel Agent dev (%s/%s)\n", runtime.GOOS, runtime.GOARCH)
 		return
 	}
-	if !*pairDevice {
-		fmt.Println("Sentinel Agent foundation")
-		fmt.Println("Use --pair --api-url https://your-api.example to enroll this device.")
+	if *pairDevice && *runAgent {
+		fmt.Fprintln(os.Stderr, "choose either --pair or --run, not both")
+		os.Exit(2)
+	}
+	if !*pairDevice && !*runAgent {
+		fmt.Println("Sentinel Agent")
+		fmt.Println("Pair a device: sentinel-agent --pair --api-url https://your-api.example")
+		fmt.Println("Run a paired device: sentinel-agent --run --api-url https://your-api.example")
 		return
 	}
 	if *apiURL == "" {
-		fmt.Fprintln(os.Stderr, "--api-url is required with --pair")
+		fmt.Fprintln(os.Stderr, "--api-url is required with --pair or --run")
 		os.Exit(2)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if *runAgent {
+		deviceIdentity, err := identity.LoadExisting()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		deviceID, err := identity.LoadDeviceID()
+		if err != nil || deviceID == "" {
+			fmt.Fprintln(os.Stderr, "paired device ID is missing from the OS credential store; pair this device first")
+			os.Exit(1)
+		}
+		client, err := heartbeat.NewClient(*apiURL)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(2)
+		}
+		if err := client.Run(ctx, deviceID, deviceIdentity); err != nil && err != context.Canceled {
+			fmt.Fprintln(os.Stderr, "agent stopped:", err)
+			os.Exit(1)
+		}
+		return
 	}
 
 	name := strings.TrimSpace(*deviceName)
@@ -60,8 +91,6 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	fmt.Println("Starting secure device pairing. Approve this device in the Sentinel phone app.")
 	deviceID, err := client.Pair(ctx, name, platform, deviceIdentity, func(code string, sessionID string) {
@@ -77,5 +106,6 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Device was paired, but its ID could not be stored in the OS credential store:", err)
 		os.Exit(1)
 	}
-	fmt.Println("Device successfully paired. Its private identity remains in the OS credential store.")\n\tfmt.Println("Start live status reporting with: sentinel-agent --run --api-url "+*apiURL)
+	fmt.Println("Device successfully paired. Its private identity remains in the OS credential store.")
+	fmt.Printf("Start live status reporting with: sentinel-agent --run --api-url %s\n", *apiURL)
 }
