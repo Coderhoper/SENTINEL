@@ -2,17 +2,25 @@ package dev.sentinel.mobile
 
 import android.os.Bundle
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -22,8 +30,12 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import dev.sentinel.mobile.auth.AuthSession
@@ -34,6 +46,14 @@ import dev.sentinel.mobile.security.BiometricKeyManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private val SentinelNavy = Color(0xFF0B1424)
+private val SentinelPanel = Color(0xFF121F33)
+private val SentinelPanelRaised = Color(0xFF192A42)
+private val SentinelGold = Color(0xFFC7A66A)
+private val SentinelText = Color(0xFFF2F0E9)
+private val SentinelMuted = Color(0xFFA8B3C2)
+private val SentinelLine = Color(0xFF2A3B52)
 
 class MainActivity : FragmentActivity() {
     private lateinit var auth: SupabaseAuthClient
@@ -54,75 +74,112 @@ class MainActivity : FragmentActivity() {
         biometric = BiometricKeyManager(this)
 
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface(Modifier.fillMaxSize()) {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = SentinelGold,
+                    onPrimary = SentinelNavy,
+                    secondary = Color(0xFF9CB6C9),
+                    background = SentinelNavy,
+                    surface = SentinelPanel,
+                    onSurface = SentinelText,
+                    onBackground = SentinelText,
+                    outline = SentinelLine
+                )
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = SentinelNavy
+                ) {
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 22.dp, vertical = 26.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
                     ) {
-                        Text("SENTINEL", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        Text("Device security", style = MaterialTheme.typography.headlineLarge)
-                        Text("Your devices. Your approval. Your control.")
+                        Header()
+
+                        StatusPanel(
+                            status = status,
+                            busy = busy
+                        )
 
                         if (session == null) {
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text("Sign in", style = MaterialTheme.typography.titleLarge)
-                                    Text("Use the email and password for your Sentinel Supabase account.")
-                                    OutlinedTextField(
-                                        value = email, onValueChange = { email = it },
-                                        label = { Text("Email") }, modifier = Modifier.fillMaxWidth(),
-                                        singleLine = true
-                                    )
-                                    OutlinedTextField(
-                                        value = password, onValueChange = { password = it },
-                                        label = { Text("Password") }, modifier = Modifier.fillMaxWidth(),
-                                        singleLine = true
-                                    )
-                                    Button(
-                                        onClick = { signIn() },
-                                        enabled = !busy && email.isNotBlank() && password.isNotEmpty(),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Sign in securely") }
-                                }
+                            SectionCard(
+                                eyebrow = "ACCOUNT ACCESS",
+                                title = "Sign in to Sentinel",
+                                description = "Authenticate with your Sentinel account to manage trusted device approvals."
+                            ) {
+                                OutlinedTextField(
+                                    value = email,
+                                    onValueChange = { email = it },
+                                    label = { Text("Email address") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(13.dp)
+                                )
+                                OutlinedTextField(
+                                    value = password,
+                                    onValueChange = { password = it },
+                                    label = { Text("Password") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(13.dp)
+                                )
+                                PrimaryAction(
+                                    label = "Sign in securely",
+                                    enabled = !busy && email.isNotBlank() && password.isNotEmpty(),
+                                    onClick = { signIn() }
+                                )
                             }
                         } else {
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("Authenticated", style = MaterialTheme.typography.titleLarge)
-                                    Text(session?.email ?: session?.userId.orEmpty())
-                                    Button(onClick = { signOut() }, enabled = !busy) { Text("Sign out") }
-                                }
+                            SectionCard(
+                                eyebrow = "SECURE SESSION",
+                                title = "Account connected",
+                                description = session?.email ?: session?.userId.orEmpty()
+                            ) {
+                                SecondaryAction(
+                                    label = "Sign out",
+                                    enabled = !busy,
+                                    onClick = { signOut() }
+                                )
                             }
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text("Approve a computer pairing", style = MaterialTheme.typography.titleLarge)
-                                    Text("On the computer, run the Sentinel agent with --pair. Enter the session ID and six-digit code shown in its terminal. Confirm only if you initiated this pairing.")
-                                    OutlinedTextField(
-                                        value = sessionId, onValueChange = { sessionId = it.trim() },
-                                        label = { Text("Pairing session ID") }, modifier = Modifier.fillMaxWidth(),
-                                        singleLine = true
-                                    )
-                                    OutlinedTextField(
-                                        value = pairingCode, onValueChange = { pairingCode = it.filter(Char::isDigit).take(6) },
-                                        label = { Text("Six-digit pairing code") }, modifier = Modifier.fillMaxWidth(),
-                                        singleLine = true
-                                    )
-                                    Button(
-                                        onClick = { approvePairing() },
-                                        enabled = !busy && sessionId.isNotBlank() && pairingCode.length == 6,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Verify with biometrics and approve") }
-                                }
+
+                            SectionCard(
+                                eyebrow = "DEVICE ENROLLMENT",
+                                title = "Approve a computer",
+                                description = "Start pairing on your computer, then enter the session ID and six-digit code shown by the Sentinel desktop agent. Only approve a request you initiated."
+                            ) {
+                                OutlinedTextField(
+                                    value = sessionId,
+                                    onValueChange = { sessionId = it.trim() },
+                                    label = { Text("Pairing session ID") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(13.dp)
+                                )
+                                OutlinedTextField(
+                                    value = pairingCode,
+                                    onValueChange = { pairingCode = it.filter(Char::isDigit).take(6) },
+                                    label = { Text("Six-digit security code") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(13.dp)
+                                )
+                                PrimaryAction(
+                                    label = "Verify and approve",
+                                    enabled = !busy && sessionId.isNotBlank() && pairingCode.length == 6,
+                                    onClick = { approvePairing() }
+                                )
+                                Text(
+                                    "A biometric confirmation is required on this phone before the computer can be enrolled.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SentinelMuted
+                                )
                             }
                         }
 
-                        if (busy) CircularProgressIndicator()
-                        Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
-                        Text(
-                            "Biometrics are used locally to gate approval. Sentinel never reads fingerprint templates. Remote device commands are not enabled by this app yet.",
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                        FooterNote()
                     }
                 }
             }
@@ -139,6 +196,178 @@ class MainActivity : FragmentActivity() {
         } else {
             status = "Configuration required: add sentinelSupabasePublicKey to your local Gradle properties."
         }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun Header() {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    "S E N T I N E L",
+                    color = SentinelGold,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 3.sp
+                )
+                Text(
+                    "Personal security console",
+                    color = SentinelText,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    "Your devices. Your approval. Your control.",
+                    color = SentinelMuted,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(SentinelPanelRaised, RoundedCornerShape(15.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("S", color = SentinelGold, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun StatusPanel(status: String, busy: Boolean) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = SentinelPanelRaised,
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, SentinelLine)
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        color = SentinelGold,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .background(SentinelGold, RoundedCornerShape(50))
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "SYSTEM STATUS",
+                        color = SentinelGold,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.8.sp
+                    )
+                    Text(
+                        status,
+                        color = SentinelText,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun SectionCard(
+        eyebrow: String,
+        title: String,
+        description: String,
+        content: @androidx.compose.runtime.Composable Column.() -> Unit
+    ) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = SentinelPanel),
+            border = BorderStroke(1.dp, SentinelLine)
+        ) {
+            Column(
+                modifier = Modifier.padding(19.dp),
+                verticalArrangement = Arrangement.spacedBy(13.dp)
+            ) {
+                Text(
+                    eyebrow,
+                    color = SentinelGold,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.7.sp
+                )
+                Text(
+                    title,
+                    color = SentinelText,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    description,
+                    color = SentinelMuted,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(Modifier.height(1.dp))
+                content(this)
+            }
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun PrimaryAction(label: String, enabled: Boolean, onClick: () -> Unit) {
+        Button(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = RoundedCornerShape(13.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = SentinelGold,
+                contentColor = SentinelNavy,
+                disabledContainerColor = SentinelLine,
+                disabledContentColor = SentinelMuted
+            )
+        ) {
+            Text(label, fontWeight = FontWeight.Bold)
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun SecondaryAction(label: String, enabled: Boolean, onClick: () -> Unit) {
+        Button(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            shape = RoundedCornerShape(13.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = SentinelPanelRaised,
+                contentColor = SentinelText
+            )
+        ) {
+            Text(label, fontWeight = FontWeight.Medium)
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun FooterNote() {
+        Text(
+            "SECURITY BY DESIGN  •  BIOMETRICS STAY ON THIS DEVICE",
+            color = SentinelMuted,
+            fontSize = 9.sp,
+            letterSpacing = 1.1.sp
+        )
+        Text(
+            "Sentinel uses Android biometrics locally to gate approval. It never reads or stores fingerprint templates. Remote device commands are not enabled in this app build.",
+            color = SentinelMuted,
+            style = MaterialTheme.typography.bodySmall
+        )
     }
 
     private fun signIn() {
@@ -166,7 +395,7 @@ class MainActivity : FragmentActivity() {
         val activeSession = session ?: return
         val availability = biometric.availability()
         if (availability != androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS) {
-            status = "Strong biometrics are unavailable or not enrolled on this phone. Pairing approval is blocked."
+            status = "Biometric check unavailable (Android code $availability). Check that a strong fingerprint is enrolled and available. Approval was not sent."
             return
         }
         busy = true
