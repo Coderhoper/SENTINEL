@@ -49,6 +49,8 @@ import androidx.lifecycle.lifecycleScope
 import dev.sentinel.mobile.auth.AuthSession
 import dev.sentinel.mobile.auth.SupabaseAuthClient
 import dev.sentinel.mobile.auth.TokenVault
+import dev.sentinel.mobile.devices.DeviceInventoryClient
+import dev.sentinel.mobile.devices.SentinelDevice
 import dev.sentinel.mobile.pairing.PairingApprovalClient
 import dev.sentinel.mobile.security.BiometricKeyManager
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +77,8 @@ class MainActivity : FragmentActivity() {
     private lateinit var auth: SupabaseAuthClient
     private lateinit var biometric: BiometricKeyManager
     private val pairing = PairingApprovalClient()
+    private val inventory = DeviceInventoryClient()
+    private var devices by mutableStateOf<List<SentinelDevice>>(emptyList())
 
     private var session by mutableStateOf<AuthSession?>(null)
     private var busy by mutableStateOf(false)
@@ -141,7 +145,9 @@ class MainActivity : FragmentActivity() {
                                 pairingCode = pairingCode,
                                 onPairingCodeChange = { pairingCode = it.filter(Char::isDigit).take(6) },
                                 onApprovePairing = { approvePairing() },
-                                pairingEnabled = !busy && sessionId.isNotBlank() && pairingCode.length == 6
+                                pairingEnabled = !busy && sessionId.isNotBlank() && pairingCode.length == 6,
+                                devices = devices,
+                                onRefreshDevices = { refreshDevices() }
                             )
                         }
                     }
@@ -154,6 +160,7 @@ class MainActivity : FragmentActivity() {
                 busy = true
                 val restored = withContext(Dispatchers.IO) { auth.restoreSession() }
                 session = restored
+                if (restored != null) { try { devices = withContext(Dispatchers.IO) { inventory.list(restored) } } catch (error: Exception) { status = error.message ?: "Could not load devices." } }
                 status = if (restored == null) "Sign in to access your security console." else "Secure session restored."
                 busy = false
             }
@@ -173,16 +180,20 @@ class MainActivity : FragmentActivity() {
             try {
                 val result = withContext(Dispatchers.IO) { auth.signIn(email, password) }
                 session = result
+                devices = withContext(Dispatchers.IO) { inventory.list(result) }
                 password = ""
                 selectedTab = SentinelTab.DASHBOARD
                 status = "Authenticated. Your security console is ready."
             } catch (error: Exception) {
                 status = error.message ?: "Sign-in failed."
+                session = null
             } finally {
                 busy = false
             }
         }
     }
+
+    private fun refreshDevices() { val active = session ?: return; lifecycleScope.launch { busy = true; try { devices = withContext(Dispatchers.IO) { inventory.list(active) }; status = "Device inventory updated." } catch (error: Exception) { status = error.message ?: "Could not refresh devices." } finally { busy = false } } }
 
     private fun approvePairing() {
         val activeSession = session ?: return
@@ -216,6 +227,7 @@ class MainActivity : FragmentActivity() {
                             sessionId = ""
                             pairingCode = ""
                             selectedTab = SentinelTab.DEVICES
+                            refreshDevices()
                         }
                     } catch (error: Exception) {
                         status = error.message ?: "Pairing approval failed."
@@ -235,6 +247,7 @@ class MainActivity : FragmentActivity() {
             try {
                 withContext(Dispatchers.IO) { auth.signOut(activeSession) }
                 session = null
+                devices = emptyList()
                 selectedTab = SentinelTab.DASHBOARD
                 status = "Signed out."
             } finally {
@@ -268,8 +281,7 @@ private fun SignInScreen(
         ) {
             Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
                 Eyebrow("IDENTITY VERIFICATION")
-                Text("Your devices.
-Under your protection.", color = SentinelIvory, fontSize = 29.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold)
+                Text("Your devices.\nUnder your protection.", color = SentinelIvory, fontSize = 29.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold)
                 Text("Sign in to open your personal security command centre.", color = SentinelMuted)
                 OutlinedTextField(email, onEmailChange, label = { Text("Email address") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(password, onPasswordChange, label = { Text("Password") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -296,7 +308,9 @@ private fun AuthenticatedShell(
     pairingCode: String,
     onPairingCodeChange: (String) -> Unit,
     onApprovePairing: () -> Unit,
-    pairingEnabled: Boolean
+    pairingEnabled: Boolean,
+    devices: List<SentinelDevice>,
+    onRefreshDevices: () -> Unit
 ) {
     Column(Modifier.fillMaxSize()) {
         Column(
@@ -306,8 +320,8 @@ private fun AuthenticatedShell(
             CompactHeader(accountLabel)
             StatusStrip(status, busy)
             when (selectedTab) {
-                SentinelTab.DASHBOARD -> DashboardScreen(onOpenDevices = { onTabSelected(SentinelTab.DEVICES) }, onOpenPhone = { onTabSelected(SentinelTab.PHONE) }, onOpenActivity = { onTabSelected(SentinelTab.ACTIVITY) })
-                SentinelTab.DEVICES -> DevicesScreen(sessionId, onSessionIdChange, pairingCode, onPairingCodeChange, pairingEnabled, onApprovePairing)
+                SentinelTab.DASHBOARD -> DashboardScreen(devices = devices, onOpenDevices = { onTabSelected(SentinelTab.DEVICES) }, onOpenPhone = { onTabSelected(SentinelTab.PHONE) }, onOpenActivity = { onTabSelected(SentinelTab.ACTIVITY) })
+                SentinelTab.DEVICES -> DevicesScreen(devices, onRefreshDevices, sessionId, onSessionIdChange, pairingCode, onPairingCodeChange, pairingEnabled, onApprovePairing)
                 SentinelTab.PHONE -> PhoneSecurityScreen()
                 SentinelTab.ACTIVITY -> ActivityScreen()
                 SentinelTab.SETTINGS -> SettingsScreen(accountLabel, onSignOut, !busy)
@@ -340,7 +354,7 @@ private fun CompactHeader(accountLabel: String) {
 }
 
 @Composable
-private fun DashboardScreen(onOpenDevices: () -> Unit, onOpenPhone: () -> Unit, onOpenActivity: () -> Unit) {
+private fun DashboardScreen(devices: List<SentinelDevice>, onOpenDevices: () -> Unit, onOpenPhone: () -> Unit, onOpenActivity: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Eyebrow("COMMAND CENTRE  /  OVERVIEW")
@@ -352,14 +366,13 @@ private fun DashboardScreen(onOpenDevices: () -> Unit, onOpenPhone: () -> Unit, 
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xE908111D), Color(0x5508111D), Color(0x9908111D)))))
             Column(Modifier.align(Alignment.CenterStart).padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Eyebrow("SENTINEL NETWORK")
-                Text("Your security.
-One command centre.", color = Color.White, fontSize = 23.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold)
+                Text("Your security.\nOne command centre.", color = Color.White, fontSize = 23.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold)
                 Text("Manage devices and approve trusted actions.", color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard("ENROLLED DEVICES", "—", "Awaiting connection", Modifier.weight(1f))
-            MetricCard("OPEN ALERTS", "—", "Live feed not connected", Modifier.weight(1f))
+            MetricCard("ENROLLED DEVICES", devices.size.toString(), "From your account", Modifier.weight(1f))
+            MetricCard("ONLINE DEVICES", devices.count { it.online }.toString(), "Latest reported status", Modifier.weight(1f))
         }
         SectionTitle("YOUR SECURITY WORKSPACES", "Choose a device or security area")
         FeatureCard("My devices", "Windows • Ubuntu • Android", "Connect and manage your enrolled endpoints.", "01", onOpenDevices)
@@ -371,6 +384,8 @@ One command centre.", color = Color.White, fontSize = 23.sp, lineHeight = 27.sp,
 
 @Composable
 private fun DevicesScreen(
+    devices: List<SentinelDevice>,
+    onRefreshDevices: () -> Unit,
     sessionId: String,
     onSessionIdChange: (String) -> Unit,
     pairingCode: String,
@@ -382,9 +397,9 @@ private fun DevicesScreen(
         Eyebrow("DEVICE MANAGEMENT")
         Text("Your devices", color = SentinelIvory, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
         Text("Enroll each device you own. Each endpoint has its own identity and permissions.", color = SentinelMuted)
-        DeviceCard("Android phone", "This device • Control console", "PHONE WORKSPACE", "Local workspace available", true)
-        DeviceCard("Windows laptop", "Desktop agent enrollment", "NOT CONNECTED", "Pairing required", false)
-        DeviceCard("Ubuntu laptop", "Desktop agent enrollment", "NOT CONNECTED", "Pairing required", false)
+        GoldButton("Refresh device inventory", true, onRefreshDevices)
+        if (devices.isEmpty()) InfoCard("NO ENROLLED COMPUTERS", "No desktop devices are enrolled on this account yet. Pair a Windows or Ubuntu agent to see it here.")
+        devices.forEach { device -> DeviceCard(device.name, device.platform.uppercase(), device.status.uppercase(), if (device.online) "Online • reported status" else "Offline or awaiting heartbeat", device.online) }
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = SentinelPanel)) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Eyebrow("SECURE ENROLLMENT")

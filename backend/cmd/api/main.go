@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/coderhoper/sentinel/backend/internal/auth"
+	"github.com/coderhoper/sentinel/backend/internal/devices"
 	"github.com/coderhoper/sentinel/backend/internal/pairing"
 )
 
@@ -28,11 +29,14 @@ func main() {
 	} else { log.Print("Supabase authentication is not configured; protected routes return 503") }
 
 	var pairHandler *pairing.Handler
+	var deviceHandler *devices.Handler
 	if projectURL!="" && os.Getenv("SUPABASE_SERVICE_ROLE_KEY")!="" {
 		store,err:=pairing.NewService(projectURL,os.Getenv("SUPABASE_SERVICE_ROLE_KEY")); if err!=nil { log.Fatalf("invalid pairing configuration: %v",err) }; pairHandler=pairing.NewHandler(store)
-	} else { log.Print("Pairing disabled: configure SUPABASE_SERVICE_ROLE_KEY on the server") }
+		deviceStore,err:=devices.NewService(projectURL,os.Getenv("SUPABASE_SERVICE_ROLE_KEY")); if err!=nil { log.Fatalf("invalid device inventory configuration: %v",err) }; deviceHandler=devices.NewHandler(deviceStore)
+	} else { log.Print("Pairing and device inventory disabled: configure SUPABASE_SERVICE_ROLE_KEY on the server") }
 
 	mux:=http.NewServeMux()
+	mux.Handle("GET /v1/devices",auth.Middleware(verifier,http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){ if deviceHandler==nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"device inventory is not configured"}); return }; deviceHandler.List(w,r) })))
 	mux.HandleFunc("GET /healthz",func(w http.ResponseWriter,r *http.Request){ writeJSON(w,http.StatusOK,healthResponse{Status:"ok",Name:"sentinel-api",Time:time.Now().UTC().Format(time.RFC3339)}) })
 	mux.HandleFunc("POST /v1/pairing/sessions",func(w http.ResponseWriter,r *http.Request){ if pairHandler==nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"pairing is not configured"}); return }; pairHandler.Start(w,r) })
 	mux.HandleFunc("POST /v1/pairing/sessions/{id}/claim",func(w http.ResponseWriter,r *http.Request){ if pairHandler==nil { writeJSON(w,http.StatusServiceUnavailable,map[string]string{"error":"pairing is not configured"}); return }; pairHandler.Claim(w,r) })
