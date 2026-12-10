@@ -11,12 +11,14 @@ import (
 	"syscall"
 
 	"github.com/coderhoper/sentinel/desktop-agent/internal/identity"
+	"github.com/coderhoper/sentinel/desktop-agent/internal/heartbeat"
 	"github.com/coderhoper/sentinel/desktop-agent/internal/pairing"
 )
 
 func main() {
 	showVersion := flag.Bool("version", false, "print agent version")
 	pairDevice := flag.Bool("pair", false, "start first-time device pairing")
+	runAgent := flag.Bool("run", false, "run the paired agent and send signed heartbeats")
 	apiURL := flag.String("api-url", "", "Sentinel API base URL (HTTPS required outside localhost)")
 	deviceName := flag.String("device-name", "", "friendly name for this device")
 	flag.Parse()
@@ -75,5 +77,5 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Device was paired, but its ID could not be stored in the OS credential store:", err)
 		os.Exit(1)
 	}
-	fmt.Println("Device successfully paired. Its private identity remains in the OS credential store.")
+	fmt.Println("Device successfully paired. Its private identity remains in the OS credential store.")\n\tfmt.Println("Start live status reporting with: sentinel-agent --run --api-url "+*apiURL)
 }
